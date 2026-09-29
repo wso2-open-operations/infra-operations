@@ -613,41 +613,27 @@ public isolated function getTeamRepositories(string orgName, string teamSlug) re
     return allRepos;
 }
 
-# List repositories in an organization (paginated, capped).
+# List every repository in an organization.
 #
 # + orgName - GitHub org login
-# + maxRepos - Soft cap
 # + return - Repositories or error
-public isolated function getOrganizationRepositories(string orgName, int maxRepos = 200)
-    returns OrgRepository[]|error {
+public isolated function getOrganizationRepositories(string orgName) returns OrgRepository[]|error {
     http:Client githubClient = check createGithubClient();
     OrgRepository[] allRepos = [];
     int page = 1;
-    int perPage = 100;
 
-    while allRepos.length() < maxRepos {
-        OrgRepository[]|error pageRepos =
-            githubClient->/orgs/[orgName]/repos.get(perPage = perPage, page = page, repoType = "all");
-        if pageRepos is error {
-            return pageRepos;
-        }
-        if pageRepos.length() == 0 {
-            break;
-        }
-        foreach OrgRepository repo in pageRepos {
-            allRepos.push(repo);
-            if allRepos.length() >= maxRepos {
-                break;
-            }
-        }
-        if pageRepos.length() < perPage {
+    while true {
+        OrgRepository[] pageRepos = check githubClient->/orgs/[orgName]/repos.get(
+            perPage = DEFAULT_LIMIT, page = page, repoType = "all"
+        );
+        allRepos.push(...pageRepos);
+        if pageRepos.length() < DEFAULT_LIMIT {
             break;
         }
         page += 1;
     }
     return allRepos;
 }
-
 public isolated function addRepositoryCollaborator(
     string orgName, string repoName, string userName, string permission
 ) returns error? {
