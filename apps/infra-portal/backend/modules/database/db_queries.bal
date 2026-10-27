@@ -520,25 +520,17 @@ isolated function getOrganizationsQuery() returns sql:ParameterizedQuery => `
 # + return - Query to get an organization by name
 isolated function getOrganizationByNameQuery(string organizationName) returns sql:ParameterizedQuery => `
     SELECT 
-        o.organization_id AS organizationId,
-        o.organization_name AS organizationName,
-        o.visibility AS organizationVisibility,
-        o.plan AS organizationPlan,
-        o.enable_issues AS enableIssues,
-        o.active AS active,
-        GROUP_CONCAT(dt.team_name) AS defaultTeams,
-        GROUP_CONCAT(dt.team_id) AS teamIds
+        organization_id AS organizationId,
+        organization_name AS organizationName,
+        visibility AS organizationVisibility,
+        plan AS organizationPlan,
+        enable_issues AS enableIssues,
+        active AS active
     FROM 
-        github_organizations o
-    LEFT JOIN 
-        organization_default_teams odt ON o.organization_id = odt.organization_id
-    LEFT JOIN 
-        default_teams dt ON odt.team_id = dt.team_id
+        github_organizations
     WHERE 
-        o.organization_name = ${organizationName}
-    GROUP BY 
-        o.organization_id, o.organization_name, o.visibility, o.plan, o.enable_issues, o.active
-`;
+        organization_name = ${organizationName}
+    `;
 
 # Query to get an organization by id.
 #

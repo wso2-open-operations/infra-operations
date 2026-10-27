@@ -27,6 +27,7 @@ final cache:Cache githubUserCache = new ({
     cleanupInterval: 3600.0
 });
 
+
 # Checks whether the organization can be accessed.
 #
 # + orgName - Name of the organization
@@ -61,7 +62,6 @@ public isolated function getInternalCommitterTeams(string orgName) returns strin
     http:Client githubClient = check createGithubClient();
     GitHubTeam[] allTeams = [];
     int page = 1;
-
     while true {
         GitHubTeam[] pageTeams = check githubClient->/orgs/[orgName]/teams/[INTERNAL_COMMITTER_TEAM_SLUG]/teams(
             perPage = DEFAULT_LIMIT, page = page
@@ -72,7 +72,6 @@ public isolated function getInternalCommitterTeams(string orgName) returns strin
         }
         page += 1;
     }
-
     return from var team in allTeams
         where team.slug.includes(INTERNAL_COMMITTER_FORMAT)
         select team.slug;

@@ -15,7 +15,7 @@
 // under the License.
 import { createSlice } from "@reduxjs/toolkit";
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import axios, { AxiosResponse, HttpStatusCode } from "axios";
+import axios, { HttpStatusCode } from "axios";
 
 import { State } from "@/types/types";
 import { AppConfig } from "@config/config";
@@ -409,7 +409,7 @@ const RepositoryRequestSlice = createSlice({
       .addCase(approveRepositoryRequest.pending, (state) => {
         state.submitState = State.loading;
         state.functionType = "approve";
-        state.errorMessage = "Approving Repository Requests...";
+        state.errorMessage = "Approving repositoryRequests...";
       })
       .addCase(approveRepositoryRequest.fulfilled, (state) => {
         state.submitState = State.idle;

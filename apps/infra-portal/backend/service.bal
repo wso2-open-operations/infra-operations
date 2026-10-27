@@ -55,11 +55,7 @@ service class ErrorInterceptor {
     }
 }
 
-listener http:Listener httpListener = new (8090, {
-    timeout: 300
-});
-
-service http:InterceptableService / on httpListener {
+service http:InterceptableService / on new http:Listener(8090) {
 
     # Request interceptor.
     #
@@ -1084,6 +1080,8 @@ service http:InterceptableService / on httpListener {
                 }
             };
         }
+
+
         db:Organization|error savedOrg = db:getOrganizationByName(newOrganization.organizationName);
         if savedOrg is error {
             log:printError("Organization saved but could not load it for team seed", savedOrg);
@@ -2110,7 +2108,6 @@ service http:InterceptableService / on httpListener {
         return teams;
     }
 
-        
     # Get GitHub repositories of the organization.
     #
     # + id - Organization ID
@@ -2214,9 +2211,9 @@ service http:InterceptableService / on httpListener {
             }
             DefaultAccessRepository[] existing = reposByOrg.get(ot.orgName);
             DefaultAccessRepository[] newRepos =
-                from gh:TeamRepository {name, url} in teamRepos
+                from gh:TeamRepository {name, htmlUrl} in teamRepos
                 where !existing.some(repo => repo.name == name)
-                select {name, htmlUrl: url};
+                select {name, htmlUrl};
             reposByOrg[ot.orgName] = [...existing, ...newRepos];
         }
 
@@ -2558,7 +2555,7 @@ service http:InterceptableService / on httpListener {
             log:printError("Error while reading default repository access!", defaultAccess);
             return <http:InternalServerError>{body: {message: "Error while reading default repository access!"}};
         }
-        if defaultAccess is () || defaultAccess.status != "granted" {
+        if defaultAccess is () || defaultAccess.status != types:GRANTED {
             return <http:BadRequest>{
                 body: {message: "Default repository access must be granted before requesting repo access."}
             };
