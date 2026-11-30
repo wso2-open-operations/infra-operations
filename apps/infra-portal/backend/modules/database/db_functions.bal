@@ -393,7 +393,10 @@ isolated function getPendingRequestsByLeadId(int leadId) returns int[]|error {
 # + return - Array of execution results or error
 isolated function batchExecuteAddOrganizationDefaultTeams(int organizationId, int[] teamIds)
     returns sql:ExecutionResult[]|error {
-        
+
+    if teamIds.length() == 0 {
+        return [];
+    }
     sql:ParameterizedQuery[] batch = from int teamId in teamIds
         select addOrganizationDefaultTeamQuery(organizationId, teamId);
     return databaseClient->batchExecute(batch);
@@ -434,14 +437,6 @@ public isolated function getOrganizationDefaultRepositories(types:EmploymentType
         databaseClient->query(getOrganizationDefaultRepositoriesQuery(employmentType, department));
     return from OrganizationDefaultRepository row in resultStream
         select row;
-}
-
-# Get a specific organization by name.
-#
-# + organizationName - Organization name
-# + return - Organization or error
-public isolated function getOrganizationByName(string organizationName) returns Organization|error {
-    return databaseClient->queryRow(getOrganizationByNameQuery(organizationName));
 }
 
 # Get an access request by id.

@@ -43,6 +43,22 @@ public isolated function updateGithubUserId(string email, string githubUserId) r
     return users[0];
 }
 
+# GitHub account id stored on the Asgardeo user. () when the account is not linked.
+#
+# + email - User email
+# + return - GitHub user id, () if the user or id is missing, or an error
+public isolated function getLinkedGithubUserId(string email) returns string?|error {
+    User[] users = check searchUser(email);
+    if users.length() == 0 {
+        return ();
+    }
+    string? githubUserId = users[0].urn\:scim\:schemas\:extension\:custom\:User?.githubUserId;
+    if githubUserId is string && githubUserId.length() == 0 {
+        return ();
+    }
+    return githubUserId;
+}
+
 # Find a user by GitHub account id stored on Connect GitHub.
 #
 # + githubUserId - GitHub numeric user id as a string
