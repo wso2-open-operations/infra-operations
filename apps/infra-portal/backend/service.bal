@@ -24,6 +24,7 @@ import infra_portal.types;
 import ballerina/cache;
 import ballerina/http;
 import ballerina/log;
+import ballerina/sql;
 
 configurable SecurityDashboardLinks securityDashboardLinks = ?;
 
@@ -123,14 +124,13 @@ service http:InterceptableService / on new http:Listener(8090) {
             privileges.push(authorization:ADMIN_PRIVILEGE);
         }
 
-        string? githubUserId = userInfo.githubUserId;
-        if githubUserId is () || githubUserId == "" {
-            string?|error linkedId = scim:getLinkedGithubUserId(userInfo.email);
-            if linkedId is string {
-                githubUserId = linkedId;
-            } else if linkedId is error {
-                log:printWarn("Could not read GitHub user id from the IdP", linkedId, email = userInfo.email);
-            }
+        string? githubUserId = ();
+        string?|error resolvedGithubUserId = resolveGithubUserId(userInfo);
+        if resolvedGithubUserId is error {
+            log:printWarn("Could not read GitHub user id from the IdP", resolvedGithubUserId,
+                email = userInfo.email);
+        } else {
+            githubUserId = resolvedGithubUserId;
         }
         string? githubUsername = ();
         if githubUserId is string {
@@ -1995,7 +1995,7 @@ service http:InterceptableService / on new http:Listener(8090) {
     # + return - List of GitHub repositories or error
     isolated resource function get
         organizations/[int id]/github\-repos(http:RequestContext ctx)
-            returns gh:OrgRepository[]|http:Forbidden|http:InternalServerError {
+            returns gh:OrgRepository[]|http:Forbidden|http:NotFound|http:InternalServerError {
 
         authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
         if userInfo is error {
@@ -2006,16 +2006,19 @@ service http:InterceptableService / on new http:Listener(8090) {
         }
 
         db:Organization|error organization = db:getOrganizationById(id);
+        if organization is sql:NoRowsError {
+            return <http:NotFound>{body: {message: "Organization not found!"}};
+        }
         if organization is error {
-            log:printError("Error while fetching organization: ", organization, organizationId = id);
-            return <http:InternalServerError>{body: {message: "Error while fetching organization: "}};
+            log:printError("Error while fetching organization!", organization, organizationId = id);
+            return <http:InternalServerError>{body: {message: "Error while fetching organization!"}};
         }
 
         gh:OrgRepository[]|error repos = gh:getOrganizationRepositories(organization.organizationName);
         if repos is error {
-            log:printError("Error while fetching repositories for organization: ", repos,
+            log:printError("Error while fetching repositories for organization!", repos,
                 organizationName = organization.organizationName);
-            return <http:InternalServerError>{body: {message: "Error while fetching repositories for organization: "}};
+            return <http:InternalServerError>{body: {message: "Error while fetching repositories for organization!"}};
         }
         return repos;
     }
@@ -2023,11 +2026,11 @@ service http:InterceptableService / on new http:Listener(8090) {
     # Lead emails for teams in the organization that include the repository.
     #
     # + id - Organization ID
-    # + repoName - Repository name
+    # + repoName - Repository name (optional so CORS OPTIONS can match without the query)
     # + return - Lead emails, or Forbidden / BadRequest / InternalServerError
     isolated resource function get organizations/[int id]/repository\-leads(
-            http:RequestContext ctx, string repoName)
-        returns string[]|http:Forbidden|http:BadRequest|http:InternalServerError {
+            http:RequestContext ctx, string repoName = "")
+        returns string[]|http:Forbidden|http:BadRequest|http:NotFound|http:InternalServerError {
 
         authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
         if userInfo is error {
@@ -2041,6 +2044,9 @@ service http:InterceptableService / on new http:Listener(8090) {
         }
 
         db:Organization|error organization = db:getOrganizationById(id);
+        if organization is sql:NoRowsError {
+            return <http:NotFound>{body: {message: "Organization not found!"}};
+        }
         if organization is error {
             log:printError("Error while fetching organization!", organization, organizationId = id);
             return <http:InternalServerError>{body: {message: "Error while fetching organization!"}};
@@ -2184,17 +2190,15 @@ service http:InterceptableService / on new http:Listener(8090) {
             };
         }
 
-        string? githubUserId = userInfo.githubUserId;
-        if githubUserId is () || githubUserId == "" {
-            string?|error linkedId = scim:getLinkedGithubUserId(userInfo.email);
-            if linkedId is error {
-                log:printError("Could not read GitHub user id from the IdP", linkedId, email = userInfo.email);
-                return <http:InternalServerError>{
-                    body: {message: "Error while reading the linked GitHub account."}
-                };
-            }
-            githubUserId = linkedId;
+        string?|error resolvedGithubUserId = resolveGithubUserId(userInfo);
+        if resolvedGithubUserId is error {
+            log:printError("Could not read GitHub user id from the IdP", resolvedGithubUserId,
+                email = userInfo.email);
+            return <http:InternalServerError>{
+                body: {message: "Error while reading the linked GitHub account."}
+            };
         }
+        string? githubUserId = resolvedGithubUserId;
         if githubUserId is () {
             return <http:Forbidden>{
                 body: {message: "GitHub account is not verified."}
@@ -2337,13 +2341,9 @@ service http:InterceptableService / on new http:Listener(8090) {
             return <http:InternalServerError>{body: {message: "User information header not found!"}};
         }
 
-        if !authorization:checkPermissions(
-                [authorization:authorizedRoles.approver, authorization:authorizedRoles.admin], userInfo.groups) {
-            return <http:Forbidden>{body: {message: "Insufficient privileges!"}};
-        }
-
         db:AccessRequest|error? request = db:getAccessRequest(id);
         if request is error {
+            log:printError("Error retrieving access request!", request, accessRequestId = id);
             return <http:InternalServerError>{body: {message: "Error retrieving access request!"}};
         }
         if request is () {
@@ -2353,14 +2353,17 @@ service http:InterceptableService / on new http:Listener(8090) {
             return <http:BadRequest>{body: {message: "Access request is not Pending!"}};
         }
 
-        boolean isAdmin = authorization:checkPermissions([authorization:authorizedRoles.admin], userInfo.groups);
-        if !userInfo.email.equalsIgnoreCaseAscii(request.leadEmail) && !isAdmin {
+        if !canReviewAccessRequest(userInfo, request) {
             return <http:Forbidden>{body: {message: "Only the assigned lead can approve this request!"}};
         }
 
         error? dbResult = db:approveAccessRequest(id, userInfo.email);
         if dbResult is error {
-            return <http:BadRequest>{body: {message: "Access request is not Pending!"}};
+            if dbResult.message().includes("not Pending") {
+                return <http:BadRequest>{body: {message: "Access request is not Pending!"}};
+            }
+            log:printError("Error while approving access request!", dbResult, accessRequestId = id);
+            return <http:InternalServerError>{body: {message: "Failed to approve access request!"}};
         }
 
         // The database update and the GitHub grant are separate.
@@ -2392,13 +2395,13 @@ service http:InterceptableService / on new http:Listener(8090) {
             return <http:InternalServerError>{body: {message: "User information header not found!"}};
         }
 
-        if !authorization:checkPermissions(
-                [authorization:authorizedRoles.approver, authorization:authorizedRoles.admin], userInfo.groups) {
-            return <http:Forbidden>{body: {message: "Insufficient privileges!"}};
+        if payload.comment.trim().length() == 0 {
+            return <http:BadRequest>{body: {message: "A rejection comment is required."}};
         }
 
         db:AccessRequest|error? request = db:getAccessRequest(id);
         if request is error {
+            log:printError("Error retrieving access request!", request, accessRequestId = id);
             return <http:InternalServerError>{body: {message: "Error retrieving access request!"}};
         }
         if request is () {
@@ -2408,14 +2411,16 @@ service http:InterceptableService / on new http:Listener(8090) {
             return <http:BadRequest>{body: {message: "Access request is not Pending!"}};
         }
 
-        boolean isAdmin = authorization:checkPermissions(
-            [authorization:authorizedRoles.admin], userInfo.groups);
-        if !userInfo.email.equalsIgnoreCaseAscii(request.leadEmail) && !isAdmin {
+        if !canReviewAccessRequest(userInfo, request) {
             return <http:Forbidden>{body: {message: "Only the assigned lead can reject this request!"}};
         }
 
-        error? dbResult = db:rejectAccessRequest(id, userInfo.email, payload.comment);
+        error? dbResult = db:rejectAccessRequest(id, userInfo.email, payload.comment.trim());
         if dbResult is error {
+            if dbResult.message().includes("not Pending") {
+                return <http:BadRequest>{body: {message: "Access request is not Pending!"}};
+            }
+            log:printError("Error while rejecting access request!", dbResult, accessRequestId = id);
             return <http:InternalServerError>{body: {message: "Failed to reject access request!"}};
         }
         return http:OK;
@@ -2466,17 +2471,25 @@ service http:InterceptableService / on new http:Listener(8090) {
             return <http:Forbidden>{body: {message: "Insufficient privileges!"}};
         }
 
-        string? githubUserId = userInfo.githubUserId;
-        if githubUserId is () || githubUserId == "" {
-            string?|error linkedId = scim:getLinkedGithubUserId(userInfo.email);
-            if linkedId is error {
-                log:printError("Could not read GitHub user id from the IdP", linkedId, email = userInfo.email);
-                return <http:InternalServerError>{
-                    body: {message: "Error while reading the linked GitHub account."}
-                };
-            }
-            githubUserId = linkedId;
+        if payload.repoName.trim().length() == 0 {
+            return <http:BadRequest>{body: {message: "Repository name is required."}};
         }
+        if payload.justification.trim().length() == 0 {
+            return <http:BadRequest>{body: {message: "Justification is required."}};
+        }
+        if payload.orgName.trim().length() == 0 {
+            return <http:BadRequest>{body: {message: "Organization name is required."}};
+        }
+
+        string?|error resolvedGithubUserId = resolveGithubUserId(userInfo);
+        if resolvedGithubUserId is error {
+            log:printError("Could not read GitHub user id from the IdP", resolvedGithubUserId,
+                email = userInfo.email);
+            return <http:InternalServerError>{
+                body: {message: "Error while reading the linked GitHub account."}
+            };
+        }
+        string? githubUserId = resolvedGithubUserId;
         if githubUserId is () {
             return <http:BadRequest>{body: {message: "GitHub account is not verified."}};
         }
@@ -2520,6 +2533,9 @@ service http:InterceptableService / on new http:Listener(8090) {
         }
 
         db:Organization|error organization = db:getOrganizationById(payload.organizationId);
+        if organization is sql:NoRowsError {
+            return <http:BadRequest>{body: {message: "Organization not found!"}};
+        }
         if organization is error {
             log:printError("Error while fetching organization!", organization);
             return <http:InternalServerError>{body: {message: "Error while fetching organization!"}};

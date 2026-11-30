@@ -958,7 +958,7 @@ isolated function insertAccessRequestQuery(AccessRequestCreate payload) returns 
 
 # Get all repo team leads.
 #
-# + return - Rows or error
+# + return - Select query
 isolated function getRepoTeamLeadsQuery() returns sql:ParameterizedQuery => `
     SELECT
         rtl.id,
@@ -999,7 +999,7 @@ isolated function getRepoTeamLeadsForAccessQuery(int organizationId, string? lea
 
 # Get all repo team lead keys.
 #
-# + return - Rows or error
+# + return - Select query
 isolated function getRepoTeamLeadKeysQuery() returns sql:ParameterizedQuery => `
     SELECT organization_id, team_slug, lead_email
     FROM repo_team_leads
@@ -1029,7 +1029,7 @@ isolated function fillRepoTeamLeadEmailQuery(
 
 # Deactivate repo team leads for inactive organizations.
 #
-# + return - Error or null if successful
+# + return - Update query
 isolated function deactivateRepoTeamLeadsForInactiveOrgsQuery() returns sql:ParameterizedQuery => `
     UPDATE repo_team_leads rtl
     JOIN github_organizations o ON o.organization_id = rtl.organization_id
@@ -1041,7 +1041,7 @@ isolated function deactivateRepoTeamLeadsForInactiveOrgsQuery() returns sql:Para
 #
 # + organizationId - Organization id
 # + teamSlug - Team slug
-# + return - Error or null if successful
+# + return - Update query
 isolated function deactivateRepoTeamLeadQuery(int organizationId, string teamSlug)
     returns sql:ParameterizedQuery => `
     UPDATE repo_team_leads
@@ -1054,7 +1054,7 @@ isolated function deactivateRepoTeamLeadQuery(int organizationId, string teamSlu
 # Revert an access request to pending.
 #
 # + id - Access request id
-# + return - Error or null if successful
+# + return - Update query
 isolated function revertAccessRequestToPendingQuery(int id) returns sql:ParameterizedQuery => `
     UPDATE access_requests
     SET state = ${PENDING},
@@ -1068,7 +1068,7 @@ isolated function revertAccessRequestToPendingQuery(int id) returns sql:Paramete
 # + teamName - Team name
 # + teamSlug - Team slug
 # + leadEmail - Lead email
-# + return - Error or null if successful
+# + return - Insert query
 isolated function insertRepoTeamLeadQuery(
     int organizationId,
     string teamName,
@@ -1087,7 +1087,7 @@ isolated function insertRepoTeamLeadQuery(
 #
 # + id - ID of the repo team lead
 # + leadEmail - New email for the repo team lead
-# + return - Error or null if successful
+# + return - Update query
 isolated function updateRepoTeamLeadEmailQuery(int id, string leadEmail)
     returns sql:ParameterizedQuery => `
     UPDATE repo_team_leads
@@ -1098,7 +1098,7 @@ isolated function updateRepoTeamLeadEmailQuery(int id, string leadEmail)
 # Get access requests by lead email.
 #
 # + leadEmail - Lead email
-# + return - Rows or error
+# + return - Select query
 isolated function getAccessRequestsByLeadEmailQuery(string leadEmail) returns sql:ParameterizedQuery => `
     SELECT
         id, email, github_username, lead_email, cc_list,
@@ -1114,7 +1114,7 @@ isolated function getAccessRequestsByLeadEmailQuery(string leadEmail) returns sq
 #
 # + id - Access request id
 # + reviewerEmail - Email of the reviewer
-# + return - Error or null if successful
+# + return - Update query
 isolated function approveAccessRequestQuery(int id, string reviewerEmail) returns sql:ParameterizedQuery => `
     UPDATE access_requests
     SET state = ${APPROVED},
@@ -1127,7 +1127,7 @@ isolated function approveAccessRequestQuery(int id, string reviewerEmail) return
 # + id - Access request id
 # + reviewerEmail - Email of the reviewer
 # + reviewComment - Comment for the review
-# + return - Error or null if successful
+# + return - Update query
 isolated function rejectAccessRequestQuery(int id, string reviewerEmail, string reviewComment)
     returns sql:ParameterizedQuery => `
     UPDATE access_requests

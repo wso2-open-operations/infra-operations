@@ -17,6 +17,16 @@ import ballerina/http;
 
 configurable GitHubOauthAppConfig githubOauthAppConfig = ?;
 
+# Client ID for the browser's GitHub Connect redirect. The secret is not included.
+#
+# + return - Public OAuth config, or error when the client ID is missing
+public isolated function githubOAuthPublicConfig() returns GitHubOAuthPublicConfig|error {
+    if githubOauthAppConfig.clientId.length() == 0 {
+        return error("GitHub OAuth client ID is not configured.");
+    }
+    return {clientId: githubOauthAppConfig.clientId};
+}
+
 # Verifies the company email using the code received from GitHub and the email of the user.
 #
 # + payload - The payload containing the code received from GitHub and the email of the user.

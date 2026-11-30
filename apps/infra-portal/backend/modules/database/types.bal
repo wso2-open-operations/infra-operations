@@ -371,7 +371,7 @@ public type AccessRequest record {|
     # GitHub username of the requester
     @sql:Column {name: "github_username"}
     string githubUsername;
-    # Functional lead email
+    # Repo team lead email
     @sql:Column {name: "lead_email"}
     string leadEmail;
     # Comma-separated CC emails
@@ -457,13 +457,13 @@ public type RepoTeamLead record {|
 public type RepoTeamLeadSyncResult record {|
     # Number of teams added
     int addedCount;
-    # Number of teams deleted
-    int deletedCount;
+    # Number of teams deactivated
+    int deactivatedCount;
     # Number of teams updated
     int updatedCount;
 |};
 
-# Row from repo_team_lead_keys.
+# Active org/team/lead keys read from repo_team_leads for sync.
 public type RepoTeamLeadKey record {|
     # Organization id
     @sql:Column {name: "organization_id"}

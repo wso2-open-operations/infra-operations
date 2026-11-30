@@ -27,7 +27,6 @@ final cache:Cache githubUserCache = new ({
     cleanupInterval: 3600.0
 });
 
-
 # Checks whether the organization can be accessed.
 #
 # + orgName - Name of the organization
@@ -479,16 +478,27 @@ public isolated function getAllTeamsForOrganization(string orgName) returns GitH
     return allTeams;
 }
 
-# List team maintainers (paginated).
+# List every maintainer of a team (pages through the entity service).
 #
 # + orgName - Organization login
 # + teamSlug - Team slug
 # + return - Maintainer members or error
 public isolated function getTeamMaintainers(string orgName, string teamSlug) returns TeamMember[]|error {
     http:Client githubClient = check createGithubClient();
-    return githubClient->/orgs/[orgName]/teams/[teamSlug]/members.get(
-        role = "maintainer", perPage = DEFAULT_LIMIT, page = 1
-    );
+    TeamMember[] allMembers = [];
+    int page = 1;
+
+    while true {
+        TeamMember[] pageMembers = check githubClient->/orgs/[orgName]/teams/[teamSlug]/members.get(
+            role = "maintainer", perPage = DEFAULT_LIMIT, page = page
+        );
+        allMembers.push(...pageMembers);
+        if pageMembers.length() < DEFAULT_LIMIT {
+            break;
+        }
+        page += 1;
+    }
+    return allMembers;
 }
 
 # API Call to add or update team membership for multiple users.
@@ -575,6 +585,34 @@ public isolated function getTeamRepositories(string orgName, string teamSlug) re
     return allRepos;
 }
 
+# Whether a team includes the repository. Stops paging once the name is found.
+#
+# + orgName - Organization login
+# + teamSlug - Team slug
+# + repoName - Repository name
+# + return - true when the team has the repository, or error
+public isolated function teamHasRepository(string orgName, string teamSlug, string repoName)
+    returns boolean|error {
+    http:Client githubClient = check createGithubClient();
+    int page = 1;
+
+    while true {
+        TeamRepository[] pageRepos = check githubClient->/orgs/[orgName]/teams/[teamSlug]/repos.get(
+            perPage = DEFAULT_LIMIT, page = page
+        );
+        foreach TeamRepository repo in pageRepos {
+            if repo.name.equalsIgnoreCaseAscii(repoName) {
+                return true;
+            }
+        }
+        if pageRepos.length() < DEFAULT_LIMIT {
+            break;
+        }
+        page += 1;
+    }
+    return false;
+}
+
 # List every repository in an organization.
 #
 # + orgName - GitHub org login
@@ -596,14 +634,23 @@ public isolated function getOrganizationRepositories(string orgName) returns Org
     }
     return allRepos;
 }
+
+# Add or update a repository collaborator with the requested permission.
+# HTTP 201 and 204 from the entity service count as success.
+#
+# + orgName - GitHub organization login
+# + repoName - Repository name
+# + userName - Collaborator GitHub login
+# + permission - Permission to grant (pull, triage, or push)
+# + return - () on success, or error when the grant fails
 public isolated function addRepositoryCollaborator(
     string orgName, string repoName, string userName, string permission
 ) returns error? {
     http:Client githubClient = check createGithubClient();
     http:Response|error response =
-    githubClient->/orgs/[orgName]/repos/[orgName]/[repoName]/collaborators/[userName].put({
-        permission: permission
-    });
+        githubClient->/orgs/[orgName]/repos/[orgName]/[repoName]/collaborators/[userName].put({
+            permission: permission
+        });
     if response is error {
         return response;
     }

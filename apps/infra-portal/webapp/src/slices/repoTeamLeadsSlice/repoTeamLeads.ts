@@ -33,7 +33,8 @@ export interface RepoTeamLead {
 
 export interface SyncRepoTeamLeadsResult {
     addedCount: number;
-    deletedCount: number;
+    deactivatedCount: number;
+    updatedCount?: number;
 }
 
 export interface UpdateRepoTeamLeadPayload {
@@ -93,16 +94,20 @@ export const syncRepoTeamLeads = createAsyncThunk<
     { rejectValue: string }
     >("repoTeamLeads/syncRepoTeamLeads", async (_, { dispatch, rejectWithValue }) => {
     try {
-        const response = await APIService.getInstance().post(AppConfig.serviceUrls.syncRepoTeamLeads);
+        const response = await APIService.getInstance().post(
+            AppConfig.serviceUrls.syncRepoTeamLeads,
+            undefined,
+            { raxConfig: { retry: 0 } },
+        );
         const addedCount: number = response.data.addedCount ?? 0;
-        const deletedCount: number = response.data.deletedCount ?? 0;
+        const deactivatedCount: number = response.data.deactivatedCount ?? 0;
         const updatedCount: number = response.data.updatedCount ?? 0;
         const parts: string[] = [];
         if (addedCount > 0) {
             parts.push(`${addedCount} new team${addedCount === 1 ? "" : "s"} added`);
         }
-        if (deletedCount > 0) {
-            parts.push(`${deletedCount} team${deletedCount === 1 ? "" : "s"} deleted`);
+        if (deactivatedCount > 0) {
+            parts.push(`${deactivatedCount} team${deactivatedCount === 1 ? "" : "s"} deactivated`);
         }
         if (updatedCount > 0) {
             parts.push(`${updatedCount} lead${updatedCount === 1 ? "" : "s"} filled`);

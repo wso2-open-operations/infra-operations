@@ -21,14 +21,21 @@ import infra_portal.scim;
 import ballerina/http;
 import ballerina/log;
 
+# Sync active organizations' GitHub teams into repo_team_leads.
+# Adds missing teams, fills empty or fallback lead emails from maintainers via SCIM,
+# and deactivates teams that no longer exist or belong to inactive organizations.
+#
+# + return - Added/updated/deactivated counts, or InternalServerError
 isolated function syncRepoTeamLeads() returns db:RepoTeamLeadSyncResult|http:InternalServerError {
     db:Organization[]|error organizations = db:getOrganizations();
     if organizations is error {
+        log:printError("Error while fetching organizations!", organizations);
         return <http:InternalServerError>{body: {message: "Error while fetching organizations!"}};
     }
 
     db:RepoTeamLeadKey[]|error existingKeys = db:getRepoTeamLeadKeys();
     if existingKeys is error {
+        log:printError("Error while fetching existing team leads!", existingKeys);
         return <http:InternalServerError>{body: {message: "Error while fetching existing team leads!"}};
     }
 
@@ -39,9 +46,10 @@ isolated function syncRepoTeamLeads() returns db:RepoTeamLeadSyncResult|http:Int
 
     int|error deactivated = db:deactivateRepoTeamLeadsForInactiveOrgs();
     if deactivated is error {
+        log:printError("Error while removing stale repo team leads!", deactivated);
         return <http:InternalServerError>{body: {message: "Error while removing stale repo team leads!"}};
     }
-    int deletedCount = deactivated;
+    int deactivatedCount = deactivated;
 
     map<string?> githubIdEmailCache = {};
     int addedCount = 0;
@@ -97,14 +105,18 @@ isolated function syncRepoTeamLeads() returns db:RepoTeamLeadSyncResult|http:Int
             if isNew {
                 error? inserted = db:insertRepoTeamLead(org.organizationId, team.name, team.slug, leadEmail);
                 if inserted is error {
+                    log:printError("Error while inserting repo team lead!", inserted,
+                        organizationName = org.organizationName, teamSlug = team.slug);
                     return <http:InternalServerError>{body: {message: "Error while inserting repo team lead!"}};
                 }
                 addedCount += 1;
-            } else {
+            } else if leadEmail != currentEmail {
                 int|error filled = db:fillRepoTeamLeadEmail(
                     org.organizationId, team.slug, currentEmail, leadEmail
                 );
                 if filled is error {
+                    log:printError("Error while updating repo team lead!", filled,
+                        organizationName = org.organizationName, teamSlug = team.slug);
                     return <http:InternalServerError>{body: {message: "Error while updating repo team lead!"}};
                 }
                 updatedCount += filled;
@@ -116,12 +128,14 @@ isolated function syncRepoTeamLeads() returns db:RepoTeamLeadSyncResult|http:Int
             }
             int|error removed = db:deactivateRepoTeamLead(key.organizationId, key.teamSlug);
             if removed is error {
+                log:printError("Error while removing stale repo team leads!", removed,
+                    organizationId = key.organizationId, teamSlug = key.teamSlug);
                 return <http:InternalServerError>{body: {message: "Error while removing stale repo team leads!"}};
             }
-            deletedCount += removed;
+            deactivatedCount += removed;
         }
     }
-    return {addedCount, deletedCount, updatedCount};
+    return {addedCount, deactivatedCount, updatedCount};
 }
 
 # Returns the submitted lead email when that person leads a team that has the repository.
@@ -139,10 +153,7 @@ isolated function leadEmailForRepository(
 ) returns string?|error {
     db:RepoTeamLead[] leads = check db:getRepoTeamLeadsForAccess(organizationId, leadEmail);
     foreach db:RepoTeamLead lead in leads {
-        boolean|error hasRepo = teamHasRepository(orgName, lead.teamSlug, repoName);
-        if hasRepo is error {
-            return hasRepo;
-        }
+        boolean hasRepo = check gh:teamHasRepository(orgName, lead.teamSlug, repoName);
         if hasRepo {
             return leadEmail;
         }
@@ -160,41 +171,37 @@ isolated function leadEmailsForRepository(int organizationId, string orgName, st
     returns string[]|error {
     db:RepoTeamLead[] leads = check db:getRepoTeamLeadsForAccess(organizationId, ());
     string[] emails = [];
-    map<boolean> seen = {};
+    map<boolean> seenEmail = {};
+    map<boolean> teamHasRepoCache = {};
     foreach db:RepoTeamLead lead in leads {
         string? email = lead.leadEmail;
         if email is () || email.trim() == "" {
             continue;
         }
-        boolean|error hasRepo = teamHasRepository(orgName, lead.teamSlug, repoName);
-        if hasRepo is error {
-            return hasRepo;
+        string emailKey = email.toLowerAscii();
+        if seenEmail.hasKey(emailKey) {
+            continue;
+        }
+        string slugKey = lead.teamSlug.toLowerAscii();
+        boolean hasRepo;
+        if teamHasRepoCache.hasKey(slugKey) {
+            hasRepo = teamHasRepoCache.get(slugKey);
+        } else {
+            boolean|error checked = gh:teamHasRepository(orgName, lead.teamSlug, repoName);
+            if checked is error {
+                log:printWarn("Skipping team while listing repository leads", checked,
+                    organizationName = orgName, teamSlug = lead.teamSlug, repoName = repoName);
+                teamHasRepoCache[slugKey] = false;
+                continue;
+            }
+            hasRepo = checked;
+            teamHasRepoCache[slugKey] = hasRepo;
         }
         if !hasRepo {
             continue;
         }
-        string key = email.toLowerAscii();
-        if seen.hasKey(key) {
-            continue;
-        }
-        seen[key] = true;
+        seenEmail[emailKey] = true;
         emails.push(email);
     }
     return emails;
-}
-
-# Whether the team includes the repository.
-#
-# + orgName - GitHub organization login
-# + teamSlug - Team slug
-# + repoName - Repository name
-# + return - true when the team has the repository, or error
-isolated function teamHasRepository(string orgName, string teamSlug, string repoName) returns boolean|error {
-    gh:TeamRepository[] repos = check gh:getTeamRepositories(orgName, teamSlug);
-    foreach gh:TeamRepository repo in repos {
-        if repo.name.equalsIgnoreCaseAscii(repoName) {
-            return true;
-        }
-    }
-    return false;
 }

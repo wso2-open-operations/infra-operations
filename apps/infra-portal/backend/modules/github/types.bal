@@ -39,6 +39,12 @@ public type RestRetryConfig record {|
     decimal maxWaitInterval = RETRY_MAX_INTERVAL;
 |};
 
+# GitHub OAuth client ID the browser needs to start Connect. The client secret stays on the backend.
+public type GitHubOAuthPublicConfig record {|
+    # GitHub OAuth application client ID
+    string clientId;
+|};
+
 # GitHub OAuth application configuration.
 type GitHubOauthAppConfig record {|
     # GitHub OAuth application client ID
@@ -688,6 +694,8 @@ public type EmailVerificationResponse record {|
     string? githubUserId = ();
     # GitHub username null if verification failed.
     string? githubUsername = ();
+    # Email address of the user to be verified.
+    string? revokeHandle = ();
 |};
 
 # Repository name returned by the organization repos listing.

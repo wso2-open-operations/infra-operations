@@ -30,7 +30,8 @@ public const decimal RETRY_MAX_INTERVAL = 20.0;
 public const int DEFAULT_LIMIT = 100;
 
 # Default lead email assigned when sync cannot resolve a maintainer.
-public configurable string defaultRepoTeamLeadEmail = "maheshika@wso2.com";
+# Must be set in deployment config (no hardcoded person email in source).
+public configurable string defaultRepoTeamLeadEmail = ?;
 
 # GitHub user details are cached for 6 hours. The username rarely changes.
 public const decimal GITHUB_USER_CACHE_MAX_AGE = 21600.0;
