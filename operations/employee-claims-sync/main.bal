@@ -48,36 +48,35 @@ public function main() returns error? {
             continue;
         }
         scim:User user = userResult[0];
-        boolean jobTitleNeedsUpdate = user.urn\:scim\:wso2\:schema?.jobtitle != employee.jobRole;
-        boolean profileUrlNeedsUpdate = user.profileUrl != employee.employeeThumbnail;
-        boolean businessUnitNeedsUpdate =
-            user.urn\:scim\:schemas\:extension\:custom\:User?.businessUnit != employee.businessUnit;
-        boolean departmentNeedsUpdate = user.urn\:scim\:schemas\:extension\:custom\:User?.team != employee.department;
-        boolean teamNeedsUpdate = user.urn\:scim\:schemas\:extension\:custom\:User?.subTeam != employee.team;
-        boolean subTeamNeedsUpdate = user.urn\:scim\:schemas\:extension\:custom\:User?.unit != employee.subTeam;
-        boolean employeeIdNeedsUpdate =
-            user.urn\:scim\:schemas\:extension\:custom\:User?.employeeId != employee.employeeId;
+        scim:CustomerSchemaScope? customClaims = user.urn\:scim\:schemas\:extension\:custom\:User;
+        boolean jobTitleNeedsUpdate = differs(user.urn\:scim\:wso2\:schema?.jobtitle, employee.jobRole);
+        boolean profileUrlNeedsUpdate = differs(user.profileUrl, employee.employeeThumbnail);
+        boolean businessUnitNeedsUpdate = differs(customClaims?.businessUnit, employee.businessUnit);
+        boolean departmentNeedsUpdate = differs(customClaims?.team, employee.department);
+        boolean teamNeedsUpdate = differs(customClaims?.subTeam, employee.team);
+        boolean subTeamNeedsUpdate = differs(customClaims?.unit, employee.subTeam);
+        boolean employeeIdNeedsUpdate = differs(customClaims?.employeeId, employee.employeeId);
 
         if jobTitleNeedsUpdate || profileUrlNeedsUpdate || businessUnitNeedsUpdate || departmentNeedsUpdate ||
             teamNeedsUpdate || subTeamNeedsUpdate || employeeIdNeedsUpdate {
             scim:UserUpdatePayload updatePayload = {};
             if jobTitleNeedsUpdate {
-                updatePayload.jobTitle = employee.jobRole ?: "";
+                updatePayload.jobTitle = employee.jobRole;
             }
             if profileUrlNeedsUpdate {
-                updatePayload.profileUrl = employee.employeeThumbnail ?: "";
+                updatePayload.profileUrl = employee.employeeThumbnail;
             }
             if businessUnitNeedsUpdate {
-                updatePayload.businessUnit = employee.businessUnit ?: "";
+                updatePayload.businessUnit = employee.businessUnit;
             }
             if departmentNeedsUpdate {
-                updatePayload.team = employee.department ?: "";
+                updatePayload.team = employee.department;
             }
             if teamNeedsUpdate {
-                updatePayload.subTeam = employee.team ?: "";
+                updatePayload.subTeam = employee.team;
             }
             if subTeamNeedsUpdate {
-                updatePayload.unit = employee.subTeam ?: "";
+                updatePayload.unit = employee.subTeam;
             }
             if employeeIdNeedsUpdate {
                 updatePayload.employeeId = employee.employeeId;
@@ -101,3 +100,12 @@ public function main() returns error? {
             employeeCount}. Total SCIM requests made: ${count}. Update failure count: ${updateFailureCount}.`);
     }
 }
+
+# Checks whether an Asgardeo claim value differs from the employee value. A missing value and an empty string
+# are treated as the same, so a cleared claim is not updated again on every run.
+#
+# + asgardeoValue - Value currently stored in Asgardeo
+# + employeeValue - Value from the employee service
+# + return - true if the values differ
+function differs(string? asgardeoValue, string? employeeValue) returns boolean =>
+    (asgardeoValue ?: "") != (employeeValue ?: "");
