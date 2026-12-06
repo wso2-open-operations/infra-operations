@@ -61,22 +61,22 @@ public function main() returns error? {
             teamNeedsUpdate || subTeamNeedsUpdate || employeeIdNeedsUpdate {
             scim:UserUpdatePayload updatePayload = {};
             if jobTitleNeedsUpdate {
-                updatePayload.jobTitle = employee.jobRole;
+                updatePayload.jobTitle = employee.jobRole ?: "";
             }
             if profileUrlNeedsUpdate {
-                updatePayload.profileUrl = employee.employeeThumbnail;
+                updatePayload.profileUrl = employee.employeeThumbnail ?: "";
             }
             if businessUnitNeedsUpdate {
-                updatePayload.businessUnit = employee.businessUnit;
+                updatePayload.businessUnit = employee.businessUnit ?: "";
             }
             if departmentNeedsUpdate {
-                updatePayload.team = employee.department;
+                updatePayload.team = employee.department ?: "";
             }
             if teamNeedsUpdate {
-                updatePayload.subTeam = employee.team;
+                updatePayload.subTeam = employee.team ?: "";
             }
             if subTeamNeedsUpdate {
-                updatePayload.unit = employee.subTeam;
+                updatePayload.unit = employee.subTeam ?: "";
             }
             if employeeIdNeedsUpdate {
                 updatePayload.employeeId = employee.employeeId;
