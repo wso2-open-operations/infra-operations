@@ -82,21 +82,21 @@ public type SchemaScope record {|
     json...;
 |};
 
-# User update payload. A field that is left out is not changed. A field set to null (`()`) is sent as JSON
-# null to clear that claim.
+# User update payload. A field that is left out is not changed. The SCIM operations service accepts only strings,
+# so a removed value is sent as an empty string.
 public type UserUpdatePayload record {|
     # Profile URL
-    string? profileUrl?;
+    string profileUrl?;
     # Job title
-    string? jobTitle?;
+    string jobTitle?;
     # Business unit
-    string? businessUnit?;
+    string businessUnit?;
     # Team
-    string? team?;
+    string team?;
     # Sub team
-    string? subTeam?;
+    string subTeam?;
     # Unit
-    string? unit?;
+    string unit?;
     # Employee ID
     string employeeId?;
 |};
