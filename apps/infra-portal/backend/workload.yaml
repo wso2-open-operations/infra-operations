@@ -1,0 +1,11 @@
+apiVersion: openchoreo.dev/v1alpha1
+metadata:
+  name: infra-portal-open
+endpoints:
+- name: endpoint-8090-8b1
+  displayName: Endpoint 8090
+  port: 8090
+  type: HTTP
+  basePath: /
+  visibility:
+  - external
